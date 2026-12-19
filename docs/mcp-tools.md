@@ -49,7 +49,7 @@ curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" ht
 {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"seq\":151,\"t_ms\":1797676416840}"}],"isError":false}}
 ```
 
-`initialize` answers with `serverInfo` `{"name":"ble-sniffer-bridge","version":"0.1.0"}`, `capabilities`
+`initialize` answers with `serverInfo` `{"name":"ble-sniffer-bridge","version":"0.1.1"}`, `capabilities`
 `{"tools":{}}` and an `instructions` text that summarises the race free test pattern; the protocol version is the
 one the client asked for if supported, else `2025-06-18`.
 
@@ -89,7 +89,7 @@ errors that list the valid keys.
 | `dir` | `"M->S"` or `"S->M"` | data channel frames of that direction |
 | `hex` | bytes with `??` wildcard bytes, e.g. `"7DB7A7??80"` (spaces ignored, at most 128 bytes) | frames whose bytes contain the pattern (see below) |
 | `offset` | integer >= 0, only together with `hex` | anchors the pattern: it must start exactly at this byte offset |
-| `where` | object `{decoded field: value}` | frames whose decoded fields equal all given values (exact JSON equality), e.g. `{"tx":1}`, `{"evt":5}`, `{"conn":false}` |
+| `where` | object `{field: value}` | frames whose fields equal all given values (exact JSON equality). Packets: the decoded fields, e.g. `{"tx":1}`, `{"evt":5}`, `{"conn":false}`. Connection events (`kind: "conn"`): the event fields, e.g. `{"ev":"new"}`, `{"ev":"lost"}`, `{"aa":"50655A21"}` |
 | `label` | text | marker frames whose label contains the text (case sensitive) |
 
 **Which bytes `hex` searches**: for BLE the PDU **header + payload** (no access address, no CRC; offset 0 is the
@@ -124,9 +124,9 @@ Filter errors (real):
 {"error":"filter 'dir' must be 'M->S' or 'S->M'"}
 ```
 
-**Known limitation**: `where` compares the *decoded frame fields* only. The fields of connection event frames
-(`ev`, `int_ms`, ...) are not part of them, so `{"kind":"conn","where":{"ev":"new"}}` never matches. Use
-`{"kind":"conn"}` and look at `ev` in the answer.
+`where` works for connection events too: `{"kind":"conn","where":{"ev":"new"}}` matches only the `new` events (and
+`{"kind":"conn","where":{"ev":"lost"}}` the end of the connection). Since 0.1.1; earlier versions never matched a
+connection event with `where`.
 
 ## Limits
 
@@ -168,7 +168,7 @@ state. Call it first, and before a stimulus to get `buffer.last_seq`. No argumen
 | `uptime_s`, `now_ms` | seconds since start; host UTC epoch ms now |
 | `diag` | the last (up to 20) unknown lines of the dongle, 200 characters each |
 | `version` | bridge version |
-| `mqtt` | `{"enabled":false}` or `{"enabled":true,"connected":bool,"published":N,"suppressed":N,"dropped":N}` |
+| `mqtt` | `{"enabled":false}` or `{"enabled":true,"connected":bool,"published":N,"suppressed":N,"dropped":N,"connect_failures":N,"last_error":str|null}` |
 
 Real answer (dongle connected, capturing, one advertiser seen):
 
@@ -176,12 +176,12 @@ Real answer (dongle connected, capturing, one advertiser seen):
 {"fw":"2.1.0","fw_ok":true,"port":"COM7","link":"connected","mode":"ble","running":true,"want_running":true,
  "config":{"mode":"ble","adv_channels":"37,38,39","dwell_ms":200,"rssi_min":-127,"only_advertising":false,
            "follow_scan_rsp":true,"follow":"112233445566,1"},
- "recording":{"active":true,"name":"bench-run1-20261219T102809.pcapng","frames":3,"bytes":300},
+ "recording":{"active":true,"name":"bench-run1-20261219T102809123.pcapng","frames":3,"bytes":300},
  "follow":{"addr":"112233445566,1","connected":true,"aa":"50655A21","int_ms":30},
  "buffer":{"count":9,"capacity":20000,"oldest_seq":1,"last_seq":9},
  "counters":{"frames":6,"ble":6,"xn":0,"crc_bad":0,"dongle_dropped":3,"unknown_lines":0,"reconnects":0,"rx_rate_per_s":0},
- "last_error":null,"uptime_s":32,"now_ms":1797676102045,"diag":[],"version":"0.1.0",
- "mqtt":{"enabled":true,"connected":true,"published":9,"suppressed":0,"dropped":0}}
+ "last_error":null,"uptime_s":32,"now_ms":1797676102045,"diag":[],"version":"0.1.1",
+ "mqtt":{"enabled":true,"connected":true,"published":9,"suppressed":0,"dropped":0,"connect_failures":0,"last_error":null}}
 ```
 
 Dongle unplugged (real):
@@ -194,11 +194,12 @@ Dongle unplugged (real):
  "buffer":{"count":0,"capacity":20000,"oldest_seq":1,"last_seq":0},
  "counters":{"frames":0,...,"reconnects":0,"rx_rate_per_s":0},
  "last_error":"serial port failed: device disconnected","uptime_s":4,"now_ms":1797676136768,"diag":[],
- "version":"0.1.0","mqtt":{"enabled":true,"connected":true,"published":0,"suppressed":0,"dropped":0}}
+ "version":"0.1.1","mqtt":{"enabled":true,"connected":true,"published":0,"suppressed":0,"dropped":0,"connect_failures":0,"last_error":null}}
 ```
 
 `running` is false but `want_running` stays true: capturing resumes after the replug. `follow.connected` reports the
-last `new` / `upd` / `lost` connection event of the buffer (it is not reset when following is switched off).
+last `new` / `upd` / `lost` connection event seen since the last `follow_device` / `follow` / `mode` change; it is
+`false` while following is off or the mode is not `ble`.
 
 ## configure
 
@@ -367,11 +368,11 @@ Stop when `count` is 0 or `next_seq` equals `last_seq` and `truncated` is false.
 {"next_seq":107,"last_seq":150,"oldest_seq":1,"gap":false,"count":107,"truncated":true,"frames":[...107 frames, 29950 characters...]}
 ```
 
-After `clear_buffer` an empty answer looks like this (real; `gap` is true because `since` 0 is older than the
-oldest remaining seq):
+After `clear_buffer` an empty answer looks like this (`gap` stays false: the frames were removed on purpose, not
+overwritten):
 
 ```json
-{"next_seq":150,"last_seq":150,"oldest_seq":151,"gap":true,"frames":[],"count":0,"truncated":false}
+{"next_seq":150,"last_seq":150,"oldest_seq":151,"gap":false,"frames":[],"count":0,"truncated":false}
 ```
 
 Errors (real): `{"error":"argument 'limit' must be 1..500"}`, `{"error":"unknown argument 'bogus'","hint":"valid arguments: since, limit, filter, detail, hex_bytes, order"}`, filter errors as above.
@@ -463,14 +464,14 @@ finishes it. One recording at a time. A mode change (`configure`) stops the reco
 | `name` | string | yes | | file name stem, 1 .. 64 characters of `A-Z a-z 0-9 . _ -`, no leading dot |
 | `format` | string | no | `pcapng` | `pcapng` or `pcap` (classic pcap has no comments) |
 
-The file is named `<name>-<UTC yyyymmddThhmmss>.<pcapng|pcap>`. Answer: `recording` (true), `file` and absolute
+The file is named `<name>-<UTC yyyymmddThhmmssmmm>.<pcapng|pcap>`. Answer: `recording` (true), `file` and absolute
 `path`.
 
 ```json
 {"name":"bench-run1"}
 ```
 ```json
-{"recording":true,"file":"bench-run1-20261219T102809.pcapng","path":"C:\\ble-sniffer\\recordings\\bench-run1-20261219T102809.pcapng"}
+{"recording":true,"file":"bench-run1-20261219T102809123.pcapng","path":"C:\\ble-sniffer\\recordings\\bench-run1-20261219T102809123.pcapng"}
 ```
 
 (the real answer contained a Linux path; shown here with the Windows form of the same field).
@@ -479,7 +480,7 @@ The file is named `<name>-<UTC yyyymmddThhmmss>.<pcapng|pcap>`. Answer: `recordi
 (the markers inserted during the recording: `[{"t":<ms>,"label":"..."}]`, at most 100).
 
 ```json
-{"path":"/.../rec/xn-run-20261219T102831.pcap","file":"xn-run-20261219T102831.pcap","frames":2,"bytes":102,"duration_s":1.1,"marks":[{"t":1797676111620,"label":"stimulus"}]}
+{"path":"/.../rec/xn-run-20261219T102831123.pcap","file":"xn-run-20261219T102831123.pcap","frames":2,"bytes":102,"duration_s":1.1,"marks":[{"t":1797676111620,"label":"stimulus"}]}
 ```
 
 Errors (real): `{"error":"no recording is active"}`, `{"error":"name must be 1-64 characters of A-Z a-z 0-9 . _ - (no path, no leading dot)"}`;
@@ -505,7 +506,7 @@ Answer like `record_stop`: `path`, `file`, `frames`, `bytes`, `duration_s` (time
 {"name":"retro","since":4,"filter":{"kind":"ble"}}
 ```
 ```json
-{"path":"/.../rec/retro-20261219T102822.pcapng","file":"retro-20261219T102822.pcapng","frames":3,"bytes":300,"duration_s":0.0,"marks":[]}
+{"path":"/.../rec/retro-20261219T102822123.pcapng","file":"retro-20261219T102822123.pcapng","frames":3,"bytes":300,"duration_s":0.0,"marks":[]}
 ```
 
 Errors (real): `{"error":"no packets to save (empty buffer or filter matches nothing)"}`,
@@ -518,8 +519,8 @@ Newest capture files (`.pcapng`, `.pcap`) of the record directory, newest first.
 default 20).
 
 ```json
-{"recordings":[{"file":"retro-20261219T102822.pcapng","bytes":300,"mtime_ms":1797676102115},
-               {"file":"bench-run1-20261219T102809.pcapng","bytes":300,"mtime_ms":1797676102099}]}
+{"recordings":[{"file":"retro-20261219T102822123.pcapng","bytes":300,"mtime_ms":1797676102115},
+               {"file":"bench-run1-20261219T102809123.pcapng","bytes":300,"mtime_ms":1797676102099}]}
 ```
 
 The list is empty if the directory does not exist yet.

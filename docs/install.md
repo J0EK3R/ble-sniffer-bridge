@@ -58,7 +58,7 @@ python -m venv venv
 .\venv\Scripts\ble-sniffer-bridge.exe --version
 ```
 
-The last command prints `ble-sniffer-bridge 0.1.0`. Without Git: download the repository as ZIP from GitHub, unpack
+The last command prints `ble-sniffer-bridge 0.1.1`. Without Git: download the repository as ZIP from GitHub, unpack
 it to `C:\ble-sniffer\repo` and continue with the `python -m venv` line.
 
 `pip install .\repo` installs the package non-editable: later changes in `repo` need a new `pip install`
@@ -159,7 +159,7 @@ cd C:\ble-sniffer
 Expected console output with the dongle plugged in and MQTT enabled (timestamps shortened):
 
 ```
-INFO  ble_sniffer_bridge.app: ble-sniffer-bridge 0.1.0 starting
+INFO  ble_sniffer_bridge.app: ble-sniffer-bridge 0.1.1 starting
 INFO  ble_sniffer_bridge.app: MCP endpoint: http://127.0.0.1:8765/mcp
 INFO  ble_sniffer_bridge.mqtt_publisher: MQTT connected to homeassistant.local:1883
 ```
@@ -172,7 +172,7 @@ WARNING ble_sniffer_bridge.serial_link: dongle link: sniffer dongle not found; s
 no serial ports found
 ```
 
-and connects as soon as the dongle shows up. If the MQTT broker is unreachable nothing is logged at all (see
+and connects as soon as the dongle shows up. If the MQTT broker is unreachable it logs `WARNING MQTT cannot connect to ...` (see
 [troubleshooting](troubleshooting.md#mqtt-broker-down-or-unreachable)). The LED of the dongle turns blue while
 capturing (`autostart = true`).
 
@@ -230,20 +230,25 @@ reverse proxy in front.
 it after a failure (every minute, up to 999 times, no run time limit). The dongle is a USB device, so the task runs
 only while that user is logged on (use Windows auto-logon for an unattended PC).
 
-Important: the script's default `-Python pythonw.exe` resolves through `PATH` to the system Python, which does not
-have the package. Pass the interpreter of the **venv** and an **absolute** config path:
+The script finds the interpreter that has the package (the active virtual environment, `venv` / `.venv` next to or
+inside the repository, then `python` on the `PATH`; the first one that can import `ble_sniffer_bridge` wins) and
+registers the windowless `pythonw.exe` next to it. A relative `-Config` is turned into an absolute path. Activate the
+venv first (or pass `-Python`):
 
 ```
 cd C:\ble-sniffer
-.\repo\scripts\register-autostart.ps1 -Config C:\ble-sniffer\ble-sniffer-bridge.toml `
-    -Python C:\ble-sniffer\venv\Scripts\pythonw.exe
+.\venv\Scripts\Activate.ps1
+.\repo\scripts\register-autostart.ps1 -Config C:\ble-sniffer\ble-sniffer-bridge.toml
 Start-ScheduledTask -TaskName ble-sniffer-bridge
 ```
 
+The script prints the command line it registered; check that it names the venv. If no interpreter with the package
+is found it stops with an error instead of registering a task that cannot work.
+
 | Parameter | Default | Meaning |
 |---|---|---|
-| `-Config` | required | config file; its folder becomes the working directory of the task |
-| `-Python` | `pythonw.exe` | interpreter; `pythonw.exe` has no console window, `python.exe` shows one (use it for a first test) |
+| `-Config` | required | config file (relative or absolute); its folder becomes the working directory of the task |
+| `-Python` | detected (see above) | interpreter, e.g. `C:\ble-sniffer\venv\Scripts\pythonw.exe`; `pythonw.exe` has no console window, `python.exe` shows one (use it for a first test) |
 | `-TaskName` | `ble-sniffer-bridge` | name of the task |
 
 The task runs `<Python> -m ble_sniffer_bridge --config "<Config>"`. It needs `BLE_SNIFFER_MCP_TOKEN` as a **user

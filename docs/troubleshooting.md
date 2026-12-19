@@ -116,7 +116,7 @@ calls from [mcp-tools.md](mcp-tools.md#transport-and-protocol).
 | `configuration error: ...` (exit 2) | see [Configuration errors](#configuration-errors) |
 | `ERROR ble_sniffer_bridge.cli: cannot bind MCP port 127.0.0.1:8765: ...` (exit 3) | the port is used: another bridge instance (Task Manager, `netstat -ano | findstr 8765`), another program, or the address does not exist on this PC. Use `--mcp-port` or stop the other process. |
 | nothing visible with `pythonw.exe` | there is no console: run it once with `python.exe` in a shell, or set `[log] file` |
-| `No module named ble_sniffer_bridge` in the scheduled task | the task uses the system Python: register it with `-Python C:\ble-sniffer\venv\Scripts\pythonw.exe` ([install.md](install.md#11-autostart-at-logon-task-scheduler)) |
+| `No module named ble_sniffer_bridge` in the scheduled task | the task was registered with another Python (older script versions used the system one): register it again from the activated venv or with `-Python C:\ble-sniffer\venv\Scripts\pythonw.exe` ([install.md](install.md#11-autostart-at-logon-task-scheduler)) |
 
 ## Firewall and LAN
 
@@ -132,9 +132,10 @@ From the machine that runs Claude Code: `Test-NetConnection <testpc> -Port 8765`
 
 ## MQTT broker down or unreachable
 
-An unreachable broker is **not logged**: paho retries silently (delay 1 s growing to 30 s). The signs are
-`status.mqtt.connected: false`, no `online` message on the broker, and `status.mqtt.dropped` growing (frames are not
-buffered while disconnected). Check host, port (`1883` plain / `8883` TLS), user and password (a refused login
+An unreachable broker is logged as `WARNING MQTT cannot connect to <host>:<port> ...` (first failure at once, then at
+most once per minute; paho retries with a delay of 1 s growing to 30 s). The signs are `status.mqtt.connected: false`
+with `connect_failures` and `last_error`, no `online` message on the broker, and `status.mqtt.dropped` growing (frames
+are not buffered while disconnected). Check host, port (`1883` plain / `8883` TLS), user and password (a refused login
 logs `WARNING MQTT connect refused: <reason>`), `tls` / `cafile` and whether the PC can reach the broker
 (`Test-NetConnection homeassistant.local -Port 1883`). With the Home Assistant Mosquitto app the user must be a Home
 Assistant user ([mqtt.md](mqtt.md#mosquitto-in-home-assistant)). A connection that was lost later is logged as
@@ -161,7 +162,7 @@ If the broker is reachable but nothing arrives on a topic: frames are filtered a
 Log lines go to stderr (console) and, with `[log] file`, to a rotating file (1 MB per file, 5 old files):
 
 ```
-2026-12-19 11:29:30,490 INFO ble_sniffer_bridge.app: ble-sniffer-bridge 0.1.0 starting
+2026-12-19 11:29:30,490 INFO ble_sniffer_bridge.app: ble-sniffer-bridge 0.1.1 starting
 ```
 
 | Level | What is logged |

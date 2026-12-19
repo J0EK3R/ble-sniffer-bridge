@@ -53,3 +53,17 @@ def test_latest():
 def test_capacity_limits(capacity):
     with pytest.raises(ValueError):
         FrameBuffer(capacity)
+
+
+def test_clear_is_not_a_gap_but_overwriting_after_it_is():
+    buf = make(150, capacity=100)
+    buf.clear()
+    assert not buf.has_gap(0) and not buf.has_gap(100)      # cleared on purpose
+    for _ in range(50):
+        buf.append(Frame(kind="mark", ts_us=0))
+    assert buf.oldest_seq == 151 and not buf.has_gap(0)     # nothing after the clear was lost
+    for _ in range(100):
+        buf.append(Frame(kind="mark", ts_us=0))
+    assert buf.oldest_seq == 201
+    assert buf.has_gap(0) and buf.has_gap(150)              # 151..200 were overwritten
+    assert not buf.has_gap(200)

@@ -45,7 +45,7 @@ ble-sniffer/testpc/availability  online
 Retained. A subset of the MCP `status` answer plus a timestamp:
 
 ```json
-{"online":true,"version":"0.1.0","fw":"2.1.0","link":"connected","mode":"ble","running":true,"port":"COM7","follow":{"addr":"112233445566,1","connected":true,"aa":"50655A21","int_ms":30},"buffer":{"last_seq":9},"counters":{"frames":6,"ble":6,"xn":0,"crc_bad":0,"dongle_dropped":3,"unknown_lines":0,"reconnects":0,"rx_rate_per_s":3},"ts":1797676090145}
+{"online":true,"version":"0.1.1","fw":"2.1.0","link":"connected","mode":"ble","running":true,"port":"COM7","follow":{"addr":"112233445566,1","connected":true,"aa":"50655A21","int_ms":30},"buffer":{"last_seq":9},"counters":{"frames":6,"ble":6,"xn":0,"crc_bad":0,"dongle_dropped":3,"unknown_lines":0,"reconnects":0,"rx_rate_per_s":3},"ts":1797676090145}
 ```
 
 | Field | Meaning |
@@ -136,14 +136,18 @@ Counters (MCP `status`, field `mqtt`):
 | `published` | frame, marker and event messages handed to the MQTT client (status and availability are not counted) |
 | `suppressed` | frames removed by the filter, the de-duplication or a rate limit |
 | `dropped` | frames not even queued: the broker is not connected, or the queue (`queue_size`) is full |
+| `connect_failures` | failed connection attempts since the last successful connect (0 when connected) |
+| `last_error` | last connection problem (`cannot connect to host:port`, `connection refused: ...`, `connection lost: ...`) or `null` |
 
 ## Delivery guarantees and reconnects
 
 - The capture thread only puts frames into a bounded queue; a dead or slow broker never slows capturing down.
 - While the broker is **not connected** frames are dropped (not buffered); the connection is retried by paho with a
-  delay from 1 s growing to 30 s. Connection failures are not logged (only a *refused* connection is, as
-  `WARNING MQTT connect refused: ...`, and a lost connection as `WARNING MQTT disconnected: ...`); check
-  `status.mqtt.connected`.
+  delay from 1 s growing to 30 s. A failed attempt is logged as
+  `WARNING MQTT cannot connect to <host>:<port> (...); retrying, N failed attempt(s) so far` (the first one at once,
+  then at most once per minute), a refused login as `WARNING MQTT connect refused: ...`, a lost connection as
+  `WARNING MQTT disconnected: ...` and the recovery as `INFO MQTT broker reachable again ...`.
+  `status.mqtt` shows `connected`, `connect_failures` (since the last success) and `last_error`.
 - After every (re)connect the bridge publishes `online` and the status again.
 - **Last will**: the broker publishes `offline` (QoS 1, retained) on `availability` when the bridge disappears without
   an orderly shutdown (crash, `Stop-ScheduledTask`, network loss). An orderly stop publishes `offline` itself.

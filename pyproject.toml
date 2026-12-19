@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ble-sniffer-bridge"
-version = "0.1.0"
+version = "0.1.1"
 description = "Bridge between an nRF52840 BLE / XN297L sniffer dongle, Claude (MCP) and MQTT"
 readme = "README.md"
 license = { text = "MIT" }
@@ -23,7 +23,6 @@ packages = ["src/ble_sniffer_bridge"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
-markers = ["integration: needs a real MQTT broker (BLE_SNIFFER_TEST_MQTT=host:port)"]
 
 [tool.ruff]
 line-length = 120

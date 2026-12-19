@@ -82,6 +82,7 @@ def test_end_to_end(stack):
     assert result["applied"] and result["running"] and dongle.running and "bdwell 120" in dongle.sent
     mcp.tool("record_start", name="e2e")
     seq0 = mcp.tool("status")["buffer"]["last_seq"]
+    assert mcp.tool("follow_device", address="11:22:33:44:55:66")["follow"] == "112233445566"
     mark = mcp.tool("mark", label="before-cmd")
     assert mark["seq"] == seq0 + 1
 
@@ -98,7 +99,6 @@ def test_end_to_end(stack):
     assert frames[3]["ll"] == "LL control LL_VERSION_IND" and frames[3]["dir"] == "M->S"
     devices = mcp.tool("list_devices")
     assert devices["total"] == 1 and devices["devices"][0]["count"] == 2
-    assert mcp.tool("follow_device", address="11:22:33:44:55:66")["follow"] == "112233445566"
     assert mcp.tool("status")["follow"]["connected"] is True
 
     # --- recording: pcapng with the marker as comment

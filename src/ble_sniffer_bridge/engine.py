@@ -61,6 +61,7 @@ class Engine:
         self._dirty = True                      # dongle does not hold ``config`` yet
         self._running = False                   # the dongle is capturing
         self._gen = 0
+        self._follow_floor = 0                  # conn events up to this seq belong to an older follow target
         self._connect_applies = 0               # completed on-connect applies (readiness signal)
         self.last_error = None
         # statistics
@@ -195,6 +196,8 @@ class Engine:
             stopped = None
             if self.recorder.active and new_config.mode != self.config.mode:
                 stopped = self.recorder.stop()              # a file holds one link type only
+            if (new_config.follow, new_config.mode) != (self.config.follow, self.config.mode):
+                self._reset_follow_state()
             self.config = new_config
             if start is not None:
                 self.want_running = start
@@ -240,6 +243,7 @@ class Engine:
             if addr_type is not None and text != "off":
                 text = f"{text},{addr_type}"
             self.config = sc.merge(self.config, {"follow": text})
+            self._reset_follow_state()
             if not self._connected():
                 self._dirty = True
                 return {"follow": self.config.follow, "applied": False, "pending": True}
@@ -248,6 +252,11 @@ class Engine:
             else:
                 self._command("bfollow " + self.config.follow, sc.FIRMWARE_NO_FOLLOW)
             return {"follow": self.config.follow, "applied": True, "pending": False}
+
+    def _reset_follow_state(self) -> None:
+        """Forget connection events seen so far: they described a previous follow target or mode."""
+        with self._lock:
+            self._follow_floor = self.buffer.last_seq
 
     def disconnect(self) -> None:
         """Release the serial port (for Wireshark); no automatic reconnect."""
@@ -377,10 +386,19 @@ class Engine:
                 "now_ms": now_us // 1000, "diag": diag}
 
     def _follow_status(self) -> dict:
-        """Followed device and the state of its connection (from the last 'conn' frame)."""
-        follow = {"addr": None if self.config.follow == "off" else self.config.follow, "connected": False}
+        """Followed device and the state of its connection (from the last 'conn' frame).
+
+        Never connected while following is off or the mode is not BLE, and only events newer than
+        the last follow / mode change count (older ones describe a previous target).
+        """
+        following = self.config.follow != "off" and self.config.mode == sc.MODE_BLE
+        follow = {"addr": self.config.follow if following else None, "connected": False}
+        if not following:
+            return follow
         with self._lock:
             for frame in reversed(self.buffer.latest(2000)):
+                if frame.seq <= self._follow_floor:
+                    break
                 if frame.kind == KIND_CONN and frame.info.get("ev") in ("new", "upd", "lost"):
                     follow["connected"] = frame.info["ev"] != "lost"
                     if follow["connected"]:

@@ -46,8 +46,8 @@ To run the whole bridge by hand without hardware, wire the same fakes as `tests/
 opener=FakeDongle().open, port_selector=lambda: "COM7", mqtt_client=FakeMqttClient())` and feed lines with
 `dongle.emit_ble(...)`. That is also how the examples in the reference documents were produced.
 
-The pytest marker `integration` (for tests against a real broker via `BLE_SNIFFER_TEST_MQTT=host:port`) is declared in
-`pyproject.toml`, but the suite does not contain such tests yet.
+All tests run without a broker or a dongle; the MQTT tests use `FakeMqttClient`, one test uses the real paho client
+against a closed local port.
 
 ## CI
 

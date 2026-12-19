@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from ble_sniffer_bridge import __version__
 from ble_sniffer_bridge.mcp_server import BODY_LIMIT, McpServer
 from ble_sniffer_bridge.tools import ToolContext
 
@@ -50,7 +51,7 @@ def test_initialize_negotiates_protocol_version(server):
     assert status == 200 and body["id"] == 1
     result = body["result"]
     assert result["protocolVersion"] == "2025-03-26" and result["capabilities"] == {"tools": {}}
-    assert result["serverInfo"] == {"name": "ble-sniffer-bridge", "version": "0.1.0"}
+    assert result["serverInfo"] == {"name": "ble-sniffer-bridge", "version": __version__}
     assert "since" in result["instructions"]
     assert rpc(server, "initialize", {"protocolVersion": "1999-01-01"})[2]["result"]["protocolVersion"] == "2025-06-18"
 

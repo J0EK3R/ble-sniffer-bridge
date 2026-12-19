@@ -130,7 +130,8 @@ def test_frames_dropped_while_broker_is_down(make_publisher):
     client.broker_connected()
     client.broker_lost()
     pub.offer(adv(Decoder(), 2))
-    assert pub.status() == {"enabled": True, "connected": False, "published": 0, "suppressed": 0, "dropped": 2}
+    assert pub.status() == {"enabled": True, "connected": False, "published": 0, "suppressed": 0, "dropped": 2,
+                            "connect_failures": 0, "last_error": "connection lost: lost"}
 
 
 def test_queue_overflow_never_blocks_the_caller():
@@ -166,3 +167,48 @@ def test_stop_publishes_offline(make_publisher):
     client.broker_connected()
     pub.stop()
     assert client.messages[-1] == ("ble-sniffer/pc1/availability", "offline", 1, True) and client.disconnected
+
+
+# ------------------------------------------------- unreachable broker (0.1.1)
+
+def test_unreachable_broker_is_logged_rate_limited_and_in_status(make_publisher, caplog):
+    now = [1000.0]
+    client = FakeMqttClient()
+    pub = MqttPublisher(settings(), lambda: dict(STATUS), client, clock=lambda: now[0])
+    pub.start()
+    caplog.set_level("INFO", logger="ble_sniffer_bridge.mqtt_publisher")
+    try:
+        client.connect_failed()
+        client.connect_failed()                         # retry 1 s later: must not log again
+        now[0] += 5
+        client.connect_failed()
+        warnings = [r for r in caplog.records if "cannot connect" in r.getMessage()]
+        assert len(warnings) == 1 and "broker:1883" in warnings[0].getMessage()
+        status = pub.status()
+        assert status["connected"] is False and status["connect_failures"] == 3
+        assert status["last_error"] == "cannot connect to broker:1883"
+        now[0] += 61                                    # outage continues: one more line after the interval
+        client.connect_failed()
+        assert len([r for r in caplog.records if "cannot connect" in r.getMessage()]) == 2
+        client.broker_connected()                       # recovery is logged and the error cleared
+        assert any("reachable again" in r.getMessage() for r in caplog.records)
+        assert pub.status()["connect_failures"] == 0 and pub.status()["last_error"] is None
+    finally:
+        pub.stop()
+
+
+def test_real_paho_reports_a_closed_port(caplog):
+    """The real paho client really calls ``on_connect_fail`` (nothing listens on the port)."""
+    import socket
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]                   # free port, closed again when ``probe`` goes away
+    caplog.set_level("WARNING", logger="ble_sniffer_bridge.mqtt_publisher")
+    pub = MqttPublisher(settings(host="127.0.0.1", port=port, client_id="closed"), lambda: dict(STATUS))
+    pub.start()
+    try:
+        assert wait_until(lambda: pub.status()["connect_failures"] >= 1, timeout=5)
+        assert pub.status()["connected"] is False
+        assert any("cannot connect to 127.0.0.1" in r.getMessage() for r in caplog.records)
+    finally:
+        pub.stop()

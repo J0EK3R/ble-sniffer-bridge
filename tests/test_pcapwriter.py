@@ -180,3 +180,18 @@ def test_export_frames_and_errors(tmp_path):
         export_frames(str(tmp_path), "mixed", [frames[0], xn])
     with pytest.raises(RecordingError, match="format"):
         export_frames(str(tmp_path), "bad", frames, "zip")
+
+
+def test_file_names_never_overwrite_each_other(tmp_path, monkeypatch):
+    """Two saves of the same name within one clock tick get distinct files (ms stamp + suffix)."""
+    from ble_sniffer_bridge import pcapwriter
+    monkeypatch.setattr(pcapwriter.time, "time", lambda: 1_800_000_000.123)    # frozen clock
+    _, frames = make_frames(2)
+    first = export_frames(str(tmp_path), "run", frames[:1], "pcap")
+    second = export_frames(str(tmp_path), "run", frames, "pcap")
+    assert first["file"] == "run-20270115T080000123.pcap" and second["file"] == "run-20270115T080000123-1.pcap"
+    assert first["bytes"] < second["bytes"] and len(list(tmp_path.iterdir())) == 2
+    recorder = Recorder(str(tmp_path))
+    live = recorder.start("run", "ble", "pcap")                                # same stamp again
+    recorder.stop()
+    assert live["file"] == "run-20270115T080000123-2.pcap"

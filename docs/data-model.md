@@ -27,8 +27,8 @@ is the same in MCP answers, MQTT payloads and recordings of one bridge run. A re
 
 The buffer holds at most `buffer_frames` frames. `oldest_seq` is the seq of the oldest frame still stored
 (`last_seq + 1` when the buffer is empty). Queries with `since` return frames with `seq > since`; if frames after
-`since` were already overwritten (`since + 1 < oldest_seq`) the answer has `gap: true`. Note that `since = 0` after
-`clear_buffer` also reports `gap: true`, because the old frames are gone.
+`since` were already overwritten (`since + 1 < oldest_seq`) the answer has `gap: true`. Frames removed by
+`clear_buffer` are not a gap: `since = 0` after a clear reports `gap: false` (only frames overwritten afterwards count).
 
 ## Timestamps
 

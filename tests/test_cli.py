@@ -6,7 +6,7 @@ import threading
 import pytest
 from conftest import wait_until
 
-from ble_sniffer_bridge import cli
+from ble_sniffer_bridge import __version__, cli
 from ble_sniffer_bridge.cli import build_parser, main, overrides_from
 
 
@@ -22,7 +22,7 @@ def test_overrides_mapping():
 def test_version_flag(capsys):
     with pytest.raises(SystemExit) as info:
         main(["--version"])
-    assert info.value.code == 0 and "0.1.0" in capsys.readouterr().out
+    assert info.value.code == 0 and __version__ in capsys.readouterr().out
 
 
 def test_config_error_exit_code(tmp_path, capsys):

@@ -6,6 +6,7 @@ import pytest
 from conftest import wait_until
 from helpers import ADV_IND_NONAME, ADV_IND_TEST, adv_hex
 
+from ble_sniffer_bridge import __version__
 from ble_sniffer_bridge.mcp_server import McpServer
 from ble_sniffer_bridge.tools import Limits, ToolContext
 
@@ -45,7 +46,7 @@ def test_every_tool_is_listed_with_a_schema(server):
 
 def test_status(call):
     payload, err = call("status")
-    assert not err and payload["version"] == "0.1.0" and payload["link"] == "connected" and payload["fw_ok"]
+    assert not err and payload["version"] == __version__ and payload["link"] == "connected" and payload["fw_ok"]
     assert payload["buffer"]["last_seq"] == 0 and payload["mqtt"] == {"enabled": False}
     assert payload["config"]["mode"] == "ble" and payload["recording"] is None
 

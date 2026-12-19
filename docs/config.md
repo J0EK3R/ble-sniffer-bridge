@@ -51,7 +51,7 @@ directory of the config file. Without a config file they are relative to the cur
 | `--mqtt-port N` | `[mqtt] port` | broker port |
 | `--no-mqtt` | `[mqtt] enabled = false` | disable MQTT (wins over `--mqtt-host`) |
 | `--log-level LEVEL` | `[log] level` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
-| `--version` | | print `ble-sniffer-bridge 0.1.0` and exit |
+| `--version` | | print `ble-sniffer-bridge 0.1.1` and exit |
 | `-h`, `--help` | | usage |
 
 ## Environment

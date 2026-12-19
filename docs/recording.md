@@ -13,10 +13,12 @@ Both are described in [mcp-tools.md](mcp-tools.md#record_start-and-record_stop).
 
 - Directory: `[sniffer] record_dir` (default `recordings`, relative to the config file, so
   `C:\ble-sniffer\recordings`) or `--record-dir`. It is created on first use. Files are never deleted by the bridge.
-- File name: `<name>-<UTC yyyymmddThhmmss>.pcapng` (or `.pcap`), e.g. `bench-run1-20261219T102809.pcapng`. `name` is
+- File name: `<name>-<UTC yyyymmddThhmmssmmm>.pcapng` (or `.pcap`), e.g. `bench-run1-20261219T102809123.pcapng`
+  (the last three digits are milliseconds). `name` is
   the argument of the tool: 1 to 64 characters of `A-Z a-z 0-9 . _ -`, no path separators, no leading dot.
-  The time stamp has a resolution of one second: two files with the same `name` written within the same second
-  overwrite each other.
+  An existing file is never overwritten: if the same name is used twice within one millisecond the second file gets
+  a `-1` suffix (`...123-1.pcapng`). (Before 0.1.1 the stamp had a resolution of one second and files could be
+  overwritten.)
 - `list_recordings` lists the newest files; the tool answers carry the absolute `path`.
 
 ## Formats and link types

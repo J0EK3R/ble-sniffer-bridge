@@ -117,11 +117,11 @@ class PcapWriter:
                          + payload)
 
 
-def _open_writer(path: str, fmt: str, linktype: int):
-    """Create the file and the writer for ``fmt``; returns ``(fileobj, writer)``."""
-    fileobj = open(path, "wb")
+def _open_writer(directory: str, name: str, fmt: str, linktype: int):
+    """Create a new, uniquely named file and the writer for ``fmt``; returns ``(path, fileobj, writer)``."""
+    path, fileobj = _create_file(directory, name, fmt)
     writer = (PcapngWriter if fmt == FORMAT_PCAPNG else PcapWriter)(fileobj, linktype)
-    return fileobj, writer
+    return path, fileobj, writer
 
 
 def _check_format(fmt: str) -> str:
@@ -131,9 +131,27 @@ def _check_format(fmt: str) -> str:
     return fmt
 
 
-def _file_name(name: str, fmt: str) -> str:
-    """``<name>-<UTC yyyymmddThhmmss>.<ext>``"""
-    return f"{check_name(name)}-{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}{EXTENSIONS[fmt]}"
+def _file_name(name: str, fmt: str, now: float, suffix: int = 0) -> str:
+    """``<name>-<UTC yyyymmddThhmmssmmm>[-<n>].<ext>`` (milliseconds; ``-<n>`` only for repeated names)."""
+    stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime(now)) + f"{int(now * 1000) % 1000:03d}"
+    extra = f"-{suffix}" if suffix else ""
+    return f"{check_name(name)}-{stamp}{extra}{EXTENSIONS[fmt]}"
+
+
+def _create_file(directory: str, name: str, fmt: str):
+    """Exclusively create ``<directory>/<file name>``; an existing file is never overwritten.
+
+    The name carries a millisecond time stamp; if that file exists anyway (two calls within the
+    same millisecond) a ``-1``, ``-2``, ... suffix is tried. Returns ``(path, binary file object)``.
+    """
+    now = time.time()
+    for suffix in range(1000):
+        path = os.path.join(directory, _file_name(name, fmt, now, suffix))
+        try:
+            return path, open(path, "xb")           # "x": fail instead of truncating an existing file
+        except FileExistsError:
+            continue
+    raise RecordingError("cannot find a free file name; try again")
 
 
 def _result(path: str, frames: int, started: float, marks: list) -> dict:
@@ -163,9 +181,8 @@ class Recorder:
             if self._active is not None:
                 raise RecordingError(f"already recording to {self._active['file_name']}; stop it first")
             os.makedirs(self.directory, exist_ok=True)
-            file_name = _file_name(name, fmt)
-            path = os.path.join(self.directory, file_name)
-            fileobj, writer = _open_writer(path, fmt, LINKTYPES[kind])
+            path, fileobj, writer = _open_writer(self.directory, name, fmt, LINKTYPES[kind])
+            file_name = os.path.basename(path)
             self._active = {"file": fileobj, "writer": writer, "path": path, "file_name": file_name, "kind": kind,
                             "frames": 0, "marks": [], "comment": None, "started": time.time(), "flushed": time.time()}
             return {"recording": True, "file": file_name, "path": os.path.abspath(path)}
@@ -236,8 +253,7 @@ def export_frames(directory: str, name: str, frames: list, fmt: str = FORMAT_PCA
         raise RecordingError("buffer holds both BLE and XN297L frames; add a 'kind' to the filter")
     kind = kinds.pop()
     os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, _file_name(name, fmt))
-    fileobj, writer = _open_writer(path, fmt, LINKTYPES[kind])
+    path, fileobj, writer = _open_writer(directory, name, fmt, LINKTYPES[kind])
     started, count, marks, comment = time.time(), 0, [], None
     with fileobj:
         for frame in frames:

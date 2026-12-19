@@ -20,6 +20,17 @@ VALID_KEYS = ("kind", "mac", "aa", "address", "name", "channel", "rssi_min", "rs
               "pdu", "dir", "hex", "offset", "where", "label")
 
 
+def _fields(frame) -> dict:
+    """The fields ``where`` can match: the event fields of a connection event, else the decoded fields.
+
+    Connection events keep their data (``ev``, ``aa``, ``int_ms``, ...) in ``frame.info``,
+    packets in ``frame.decoded``; both are exposed under the same names as in the JSON answers.
+    """
+    if frame.kind == KIND_CONN:
+        return frame.info or {}
+    return frame.decoded
+
+
 class FilterError(ValueError):
     """The filter object is malformed."""
 
@@ -126,9 +137,9 @@ class Filter:
         self._compile_hex(spec)
         if "where" in spec:
             if not isinstance(spec["where"], dict):
-                raise FilterError("filter 'where' must be an object of decoded field values")
+                raise FilterError("filter 'where' must be an object of field values")
             wanted = dict(spec["where"])
-            self._checks.append(lambda f: all(f.decoded.get(k) == v for k, v in wanted.items()))
+            self._checks.append(lambda f: all(_fields(f).get(k) == v for k, v in wanted.items()))
         if "label" in spec:
             needle = str(spec["label"])
             self._checks.append(lambda f: f.label is not None and needle in f.label)

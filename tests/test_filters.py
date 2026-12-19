@@ -105,3 +105,10 @@ def test_invalid_filters_raise(spec):
 def test_unknown_key_error_lists_valid_keys():
     with pytest.raises(FilterError, match="valid keys"):
         compile_filter({"colour": "red"})
+
+
+def test_where_matches_connection_event_fields(frames):
+    assert matches({"kind": "conn", "where": {"ev": "new"}}, frames) == ["conn"]
+    assert matches({"where": {"ev": "new", "aa": "50655A21"}}, frames) == ["conn"]
+    assert matches({"kind": "conn", "where": {"ev": "lost"}}, frames) == []
+    assert matches({"where": {"tx": 1}}, frames) == ["adv"]    # packets still use the decoded fields

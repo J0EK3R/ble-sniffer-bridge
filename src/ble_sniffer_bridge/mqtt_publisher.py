@@ -34,6 +34,7 @@ log = logging.getLogger(__name__)
 QOS_FRAMES, QOS_EVENTS = 0, 1
 BUCKET_TABLE_MAX = 2000             # per-topic buckets / dedupe keys kept (LRU)
 FRAME_HEX_BYTES = 64
+FAIL_LOG_INTERVAL_S = 60.0          # a broker that stays unreachable is logged at most this often
 STATUS_CHECK_S = 1.0                # how often the status is compared with the last published one
 
 
@@ -127,6 +128,9 @@ class MqttPublisher:
         self._buckets = OrderedDict()
         self._dedupe = Dedupe(settings.adv_dedupe_ms, clock)
         self._connected = False
+        self.connect_failures = 0               # failed connection attempts since the last success
+        self.last_error = None                  # last connection problem, cleared on connect
+        self._last_fail_log = None              # clock time of the last logged failure
         self._stop = threading.Event()
         self._thread = None
         self._last_status = None
@@ -153,6 +157,7 @@ class MqttPublisher:
         client.reconnect_delay_set(1, 30)
         client.on_connect = self._on_connect
         client.on_disconnect = self._on_disconnect
+        client.on_connect_fail = self._on_connect_fail
         client.connect_async(s.host, s.port, s.keepalive)
         client.loop_start()
         self._thread = threading.Thread(target=self._run, name="mqtt-publisher", daemon=True)
@@ -178,16 +183,37 @@ class MqttPublisher:
         """Broker connected: announce availability and (re-)publish the retained status."""
         if getattr(reason_code, "is_failure", False):
             log.warning("MQTT connect refused: %s", reason_code)
+            self.last_error = f"connection refused: {reason_code}"
             return
+        if self.connect_failures:
+            log.info("MQTT broker reachable again after %d failed attempt(s)", self.connect_failures)
+        self.connect_failures, self.last_error, self._last_fail_log = 0, None, None
         self._connected = True
         log.info("MQTT connected to %s:%s", self.settings.host, self.settings.port)
         client.publish(f"{self.base}/availability", "online", qos=1, retain=True)
         self._last_status = None                        # force a status publish
         self._publish_status()
 
+    def _on_connect_fail(self, client, userdata) -> None:
+        """A connection attempt did not even reach the broker (paho retries by itself).
+
+        paho does not say why (unreachable host, wrong port, DNS, TLS), so the message names the
+        target. The first failure is logged at once, further ones at most every
+        ``FAIL_LOG_INTERVAL_S`` seconds so that a long outage does not flood the log.
+        """
+        self.connect_failures += 1
+        s = self.settings
+        self.last_error = f"cannot connect to {s.host}:{s.port}"
+        now = self._clock()
+        if self._last_fail_log is None or now - self._last_fail_log >= FAIL_LOG_INTERVAL_S:
+            self._last_fail_log = now
+            log.warning("MQTT cannot connect to %s:%s (broker down, wrong host/port or TLS problem?); "
+                        "retrying, %d failed attempt(s) so far", s.host, s.port, self.connect_failures)
+
     def _on_disconnect(self, client, userdata, flags=None, reason_code=None, properties=None) -> None:
         """Broker connection lost (paho reconnects by itself)."""
         self._connected = False
+        self.last_error = f"connection lost: {reason_code}"
         log.warning("MQTT disconnected: %s", reason_code)
 
     # ----------------------------------------------------------------- input
@@ -205,7 +231,8 @@ class MqttPublisher:
     def status(self) -> dict:
         """State for the MCP ``status`` tool."""
         return {"enabled": True, "connected": self._connected, "published": self.published,
-                "suppressed": self.suppressed, "dropped": self.dropped}
+                "suppressed": self.suppressed, "dropped": self.dropped,
+                "connect_failures": self.connect_failures, "last_error": self.last_error}
 
     # ---------------------------------------------------------------- output
 

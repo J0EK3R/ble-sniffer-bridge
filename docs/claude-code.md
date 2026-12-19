@@ -109,8 +109,8 @@ follow_device {"address":"off"}
 ```
 
 The device must start its connection **after** `follow_device`: the dongle only catches the `CONNECT_IND`. A
-`conn` frame has `ev` `new`, `upd` or `lost`; the filter cannot select on `ev` (see
-[the known limitation](mcp-tools.md#filters)), so look at the answer.
+`conn` frame has `ev` `new`, `upd` or `lost`; select on it with `{"kind":"conn","where":{"ev":"new"}}` (the
+`wait_for` above then returns only the connect, not later parameter updates).
 
 ### 2.4 GHz protocol hunting (XN297L)
 
@@ -155,7 +155,7 @@ Real answers of the bridge running against the simulated dongle, assembled from 
  "count":1,"truncated":false}
 
 > save_pcap {"name":"case-17","since":4,"filter":{"kind":"ble"}}
-{"path":"C:\\ble-sniffer\\recordings\\case-17-20261219T102822.pcapng","file":"case-17-20261219T102822.pcapng","frames":3,"bytes":300,"duration_s":0.0,"marks":[]}
+{"path":"C:\\ble-sniffer\\recordings\\case-17-20261219T102822123.pcapng","file":"case-17-20261219T102822123.pcapng","frames":3,"bytes":300,"duration_s":0.0,"marks":[]}
 ```
 
 (The `save_pcap` answer of the run had a Linux path, and `since` 4 excludes the marker itself, hence `marks` is empty;

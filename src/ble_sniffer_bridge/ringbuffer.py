@@ -22,6 +22,7 @@ class FrameBuffer:
         self.capacity = capacity
         self._frames = deque()
         self.last_seq = 0           # sequence number of the newest frame ever appended
+        self._cleared_upto = 0      # frames up to this seq were dropped on purpose by ``clear``
 
     def __len__(self) -> int:
         return len(self._frames)
@@ -50,8 +51,12 @@ class FrameBuffer:
         return list(islice(self._frames, start, stop))
 
     def has_gap(self, since_seq: int) -> bool:
-        """True if frames after ``since_seq`` were already overwritten."""
-        return since_seq + 1 < self.oldest_seq
+        """True if frames after ``since_seq`` were lost by being overwritten.
+
+        Frames removed on purpose by :meth:`clear` are not a gap: a client that asks again from
+        ``since = 0`` after a clear did not miss anything it could still have read.
+        """
+        return max(since_seq, self._cleared_upto) + 1 < self.oldest_seq
 
     def latest(self, limit: int) -> list:
         """The newest ``limit`` frames, oldest first."""
@@ -60,3 +65,4 @@ class FrameBuffer:
     def clear(self) -> None:
         """Drop all frames; the sequence numbering continues."""
         self._frames.clear()
+        self._cleared_upto = self.last_seq

@@ -21,6 +21,7 @@ class FakeMqttClient:
         self.disconnected = False
         self.on_connect = None
         self.on_disconnect = None
+        self.on_connect_fail = None
 
     def will_set(self, topic, payload=None, qos=0, retain=False):
         self.will = (topic, payload, qos, retain)
@@ -57,6 +58,10 @@ class FakeMqttClient:
     def broker_connected(self):
         """Simulate the CONNACK."""
         self.on_connect(self, None, {}, _Ok(), None)
+
+    def connect_failed(self):
+        """Simulate a connection attempt that never reached the broker."""
+        self.on_connect_fail(self, None)
 
     def broker_lost(self):
         """Simulate a lost connection."""

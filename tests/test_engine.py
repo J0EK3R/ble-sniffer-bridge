@@ -156,12 +156,15 @@ def test_wait_for_count_and_default_since(engine, dongle):
 
 def test_wait_for_matches_marks_and_conn_events(engine, dongle):
     engine.start()
+    engine.follow_device("11:22:33:44:55:66", 1)
     seq = engine.last_seq()
     mark = engine.mark("before-cmd")
     dongle.emit("I conn new aa=50655A21 int=24 t=5")
     dongle.emit_ble(7, 12, -60, 0x05, 3, data_hex("50655A21", 0x03, bytes([0x02, 0x13])))
     assert engine.wait_for({"label": "before"}, since=seq - 1, timeout_s=1)["frames"][0].seq == mark.seq
     assert engine.wait_for({"kind": "conn"}, since=seq, timeout_s=2)["matched"]
+    assert engine.wait_for({"kind": "conn", "where": {"ev": "new", "aa": "50655A21"}}, since=seq,
+                           timeout_s=2)["matched"]
     llt = engine.wait_for({"where": {"ll": "LL control LL_TERMINATE_IND"}}, since=seq, timeout_s=2)
     assert llt["matched"]
     follow = engine.status()["follow"]
@@ -247,3 +250,38 @@ def test_save_pcap_exports_ring_buffer(engine, dongle):
     result = engine.save_pcap("back", spec={"channel": 38})
     assert result["frames"] == 1 and result["marks"][0]["label"] == "hello"
     assert engine.save_pcap("upto", until=1)["frames"] == 1
+
+
+# ------------------------------------------------------------------ fixes (0.1.1)
+
+def test_get_frames_since_zero_after_clear_is_no_gap(engine, dongle):
+    engine.start()
+    for i in range(3):
+        engine.mark(f"m{i}")
+    engine.clear_buffer()
+    assert engine.get_frames(since=0)["gap"] is False
+    engine.mark("after")
+    answer = engine.get_frames(since=0)
+    assert answer["gap"] is False and [f.label for f in answer["frames"]] == ["after"]
+
+
+def test_follow_connected_resets_when_follow_is_switched_off(engine, dongle):
+    engine.start()
+    engine.follow_device("11:22:33:44:55:66", 1)
+    dongle.emit("I conn new aa=50655A21 int=24 t=5")
+    assert wait_until(lambda: engine.status()["follow"]["connected"])
+    engine.follow_device("off")
+    assert engine.status()["follow"] == {"addr": None, "connected": False}
+    engine.follow_device("11:22:33:44:55:66", 1)        # the old event must not revive the state
+    assert engine.status()["follow"]["connected"] is False
+
+
+def test_follow_connected_resets_when_mode_changes(engine, dongle):
+    engine.start()
+    engine.follow_device("11:22:33:44:55:66", 1)
+    dongle.emit("I conn new aa=50655A21 int=24 t=5")
+    assert wait_until(lambda: engine.status()["follow"]["connected"])
+    engine.configure({"mode": "xn297l"})
+    assert engine.status()["follow"]["connected"] is False
+    engine.configure({"mode": "ble"})
+    assert engine.status()["follow"]["connected"] is False
