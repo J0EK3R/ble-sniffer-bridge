@@ -38,8 +38,16 @@ $ErrorActionPreference = "Stop"
 
 <# True if the given python.exe can import the bridge package. #>
 function Test-BridgePython([string]$PythonExe) {
-    & $PythonExe -c "import ble_sniffer_bridge" 2>$null
-    return ($LASTEXITCODE -eq 0)
+    # Windows PowerShell 5.1 turns native stderr output into a terminating error under
+    # $ErrorActionPreference = "Stop"; a failing import writes to stderr, so relax it locally
+    # and decide only by the exit code.
+    $ErrorActionPreference = "Continue"
+    try {
+        & $PythonExe -c "import ble_sniffer_bridge" 2>$null | Out-Null
+        return ($LASTEXITCODE -eq 0)
+    } catch {
+        return $false
+    }
 }
 
 <# Candidate interpreters, most specific first (python.exe paths; may not exist). #>
