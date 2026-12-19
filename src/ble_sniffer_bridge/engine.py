@@ -357,13 +357,11 @@ class Engine:
             buffer = {"count": len(self.buffer), "capacity": self.buffer.capacity,
                       "oldest_seq": self.buffer.oldest_seq, "last_seq": self.buffer.last_seq}
             diag = list(self._diag)
-        info = self.link.info
         return {"fw": self.link.fw_version, "fw_ok": self.link.fw_ok, "port": self.link.port,
                 "link": self.link.state, "mode": self.config.mode, "running": self._running,
                 "want_running": self.want_running, "config": sc.effective(self.config),
                 "recording": self.recorder.status(), "follow": self._follow_status(), "buffer": buffer,
                 "counters": counters,
-                "dongle": {"mode": info.get("mode"), "state": info.get("state")},
                 "last_error": self.last_error or self.link.last_error, "uptime_s": int(time.time() - self._started),
                 "now_ms": now_us // 1000, "diag": diag}
 
