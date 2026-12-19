@@ -1,5 +1,7 @@
 """Tests of the configuration loader: precedence, unknown keys, secret rules, token file."""
 
+from pathlib import Path
+
 import pytest
 
 from ble_sniffer_bridge.config import ConfigFileError, load_settings
@@ -116,3 +118,9 @@ def test_lookup_chain(tmp_path, monkeypatch):
     assert load_settings(None, TOKEN_ENV).mcp.port == 7777
     other = write(tmp_path, "[mcp]\nport = 6666\n", "other.toml")
     assert load_settings(None, {**TOKEN_ENV, "BLE_SNIFFER_CONFIG": other}).mcp.port == 6666
+
+
+def test_example_config_is_valid():
+    """The shipped example must always load (with a token from the environment)."""
+    s = load_settings(str(Path(__file__).parent.parent / "config.example.toml"), TOKEN_ENV)
+    assert s.sniffer.initial["mode"] == "ble" and s.mqtt.enabled is False and s.mqtt.max_per_topic_per_s == 10

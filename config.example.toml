@@ -1,0 +1,50 @@
+# ble-sniffer-bridge example configuration.
+# Copy to ble-sniffer-bridge.toml (git-ignored). Secrets do NOT belong in this file:
+#   BLE_SNIFFER_MCP_TOKEN     bearer token of the MCP endpoint (or [mcp] token_file)
+#   BLE_SNIFFER_MQTT_USER     MQTT user name (optional here, may also be set below)
+#   BLE_SNIFFER_MQTT_PASSWORD MQTT password (environment only)
+# Relative paths in this file are relative to this file.
+
+[sniffer]
+# port = "COM7"                  # omit = auto-detect (product string "XN297L Sniffer", then usb_ids)
+# usb_ids = ["2FE3:0100"]        # VID:PID fallback of the auto-detection
+autostart = true                 # start capturing as soon as the dongle is connected
+buffer_frames = 20000            # ring buffer size (100 .. 1000000)
+record_dir = "recordings"        # pcapng / pcap files are written here
+
+[sniffer.initial]                # applied on every (re)connect; same keys as the `configure` MCP tool
+mode = "ble"
+adv_channels = "37,38,39"
+dwell_ms = 300
+
+[mcp]
+enabled = true
+host = "127.0.0.1"               # "0.0.0.0" for LAN access (then restrict it with a firewall rule)
+port = 8765
+# token_file = "mcp-token.txt"   # alternative to the environment variable (file is git-ignored)
+max_wait_s = 120                 # upper limit of wait_for
+max_response_chars = 30000       # hard cap of one tool answer
+
+[mqtt]
+enabled = false
+host = "homeassistant.local"     # the Mosquitto broker
+port = 0                         # 0 = 1883 (8883 with tls)
+# username = "sniffer"
+tls = false
+# cafile = "ca.pem"
+insecure = false
+# id = "testpc"                  # topic id, default: host name
+prefix = "ble-sniffer"
+keepalive = 30
+status_interval_s = 30
+
+[mqtt.limits]
+filter = {}                      # same filter object as get_frames; e.g. { crc_ok = true }
+max_per_topic_per_s = 10
+max_total_per_s = 100
+adv_dedupe_ms = 1000             # identical advertising frames of one advertiser within N ms are suppressed
+queue_size = 2000
+
+[log]
+level = "INFO"
+file = ""                        # set a path for a rotating log file (5 x 1 MB)
