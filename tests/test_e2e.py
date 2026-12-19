@@ -64,7 +64,7 @@ adv_dedupe_ms = 0
     app = App(settings, opener=dongle.open, port_selector=lambda: "FAKE0", mqtt_client=client)
     app.engine.link._retry_initial_s, app.engine.link._retry_max_s = 0.05, 0.1
     app.start()
-    assert wait_until(lambda: app.engine.link.state == "connected")
+    assert wait_until(lambda: app.engine.settled)
     client.broker_connected()
     yield app, dongle, client, McpClient(app.mcp.port), tmp_path
     app.stop()

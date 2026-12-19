@@ -37,7 +37,7 @@ def make_engine(dongle, tmp_path):
         engines.append(engine)
         engine.open()
         if wait_connected:
-            assert wait_until(lambda: engine.link.state == "connected"), "dongle did not connect"
+            assert wait_until(lambda: engine.settled), "dongle did not connect and settle"
         return engine
 
     yield factory

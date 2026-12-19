@@ -61,6 +61,7 @@ class Engine:
         self._dirty = True                      # dongle does not hold ``config`` yet
         self._running = False                   # the dongle is capturing
         self._gen = 0
+        self._connect_applies = 0               # completed on-connect applies (readiness signal)
         self.last_error = None
         # statistics
         self._started = time.time()
@@ -131,7 +132,10 @@ class Engine:
         """The link is up (supervisor thread): push the desired configuration into the dongle."""
         with self._ctl:
             self._dirty = True
-            self._apply()
+            try:
+                self._apply()
+            finally:
+                self._connect_applies += 1      # handshake attempt over, whatever its outcome
 
     def _command(self, cmd: str, firmware_text: str | None = None) -> None:
         """Send one command; a rejection becomes a clear firmware message when ``firmware_text`` is given."""
@@ -167,6 +171,13 @@ class Engine:
         except (DongleError, TimeoutError, sc.ConfigError) as exc:
             self.last_error = str(exc)
             raise
+
+    @property
+    def settled(self) -> bool:
+        """True once the dongle is connected and the on-connect apply has finished (successfully or not)."""
+        # taking ``_ctl`` waits for a running apply, so the answer never describes a half-sent handshake
+        with self._ctl:
+            return self._connected() and self._connect_applies > 0
 
     def _connected(self) -> bool:
         """True if commands can be sent right now."""
