@@ -29,6 +29,9 @@ log = logging.getLogger(__name__)
 
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 BODY_LIMIT = 256 * 1024
+# Upper bound of rejected-request body bytes the server reads and discards before answering 413. Draining
+# (instead of closing with unread data) avoids a TCP RST on Windows that would abort the client's read.
+DRAIN_LIMIT = 4 * BODY_LIMIT
 INSTRUCTIONS = (
     "Controls a BLE / XN297L sniffer dongle and reads what it captured. Frames in the ring buffer have a "
     "monotonic `seq`. Race-free test pattern: take status.buffer.last_seq (or the seq of `mark`) BEFORE "
@@ -161,6 +164,20 @@ class _Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def _discard_body(self, length: int) -> None:
+        """Read and drop up to ``DRAIN_LIMIT`` bytes of a rejected request body.
+
+        Closing a socket that still has unread incoming data makes Windows send a RST, which destroys the
+        response before the client can read it. Draining a bounded amount keeps the rejection reliable
+        without letting a client make us read unbounded data.
+        """
+        remaining = min(length, DRAIN_LIMIT)
+        while remaining > 0:
+            chunk = self.rfile.read(min(remaining, 65536))
+            if not chunk:                                       # client went away
+                return
+            remaining -= len(chunk)
+
     def _authorised(self) -> bool:
         """Check the bearer token (no token configured = auth disabled, only possible on loopback)."""
         token = self.server_ref.token
@@ -198,10 +215,18 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._authorised():
             self._reply(401, b'{"error":"unauthorized"}', headers=[("WWW-Authenticate", "Bearer")])
             return
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1                                         # non-numeric header
+        if length < 0:
+            self.close_connection = True                        # body framing unknown: do not reuse the socket
+            self._reply(400, b'{"error":"invalid Content-Length"}', headers=[("Connection", "close")])
+            return
         if length > BODY_LIMIT:
-            self.close_connection = True                        # the unread body would corrupt keep-alive
-            self._reply(413, b'{"error":"request too large"}')
+            self._discard_body(length)
+            self.close_connection = True                        # the unread rest would corrupt keep-alive
+            self._reply(413, b'{"error":"request too large"}', headers=[("Connection", "close")])
             return
         raw = self.rfile.read(length)
         try:

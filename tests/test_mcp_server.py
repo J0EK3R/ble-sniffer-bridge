@@ -116,8 +116,23 @@ def test_methods_and_paths(server):
 
 
 def test_oversized_body_is_rejected(server):
-    status, _, _ = request(server, raw=b"x" * (BODY_LIMIT + 1))
+    # The server drains the body and answers with Connection: close, so the 413 arrives reliably on Windows too.
+    status, headers, _ = request(server, raw=b"x" * (BODY_LIMIT + 1))
     assert status == 413
+    assert headers.get("Connection", "").lower() == "close"
+
+
+@pytest.mark.parametrize("value", ["abc", "-5", "1.5"])
+def test_invalid_content_length_gives_400(server, value):
+    """Non-numeric / negative Content-Length is a clean 400 (sent over a raw socket: http.client would fix it)."""
+    import socket
+    with socket.create_connection(("127.0.0.1", server.port), timeout=10) as sock:
+        sock.sendall((f"POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{server.port}\r\n"
+                      f"Authorization: Bearer {TOKEN}\r\nContent-Length: {value}\r\n\r\n").encode())
+        reply = b""
+        while chunk := sock.recv(4096):                         # server closes the connection after the 400
+            reply += chunk
+    assert reply.startswith(b"HTTP/1.0 400") or reply.startswith(b"HTTP/1.1 400")
 
 
 def test_origin_check(server):
