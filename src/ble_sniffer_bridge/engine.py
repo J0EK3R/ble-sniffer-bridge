@@ -28,6 +28,7 @@ from .decoder import Decoder
 from .devices import DeviceRegistry
 from .filters import compile_filter
 from .model import KIND_BLE, KIND_CONN, KIND_MARK, KIND_XN, Frame
+from .pcapwriter import FORMAT_PCAPNG, Recorder, export_frames
 from .ringbuffer import FrameBuffer
 from .serial_link import STATE_CONNECTED, DongleError, DongleLink, LinkDownError
 
@@ -41,7 +42,7 @@ class Engine:
     """Capture engine; see the module docstring."""
 
     def __init__(self, opener, port_selector, buffer_frames: int = 20000, clock_us=None,
-                 retry_initial_s: float = 2.0, retry_max_s: float = 10.0):
+                 retry_initial_s: float = 2.0, retry_max_s: float = 10.0, record_dir: str = "recordings"):
         self._clock_us = clock_us or (lambda: time.time_ns() // 1000)
         self._lock = threading.RLock()
         self.cond = threading.Condition(self._lock)
@@ -50,7 +51,8 @@ class Engine:
         self.buffer = FrameBuffer(buffer_frames)
         self.devices = DeviceRegistry()
         self.subscribers = []                   # objects with offer(frame)
-        self.sinks = []                         # objects with write(frame): recorder
+        self.recorder = Recorder(record_dir)
+        self.sinks = [self.recorder]            # objects with write(frame), called under the lock
         self.link = DongleLink(opener, port_selector, self._on_line, self._on_state, self._on_connect,
                                retry_initial_s, retry_max_s, self._clock_us)
         # desired state
@@ -73,7 +75,9 @@ class Engine:
         self.link.start()
 
     def close(self) -> None:
-        """Stop the dongle and release the port."""
+        """Finish a running recording, stop the dongle and release the port."""
+        if self.recorder.active:
+            self.recorder.stop()
         self.link.close()
 
     # ------------------------------------------------------- reader thread
@@ -177,14 +181,20 @@ class Engine:
         """Merge ``updates`` into the configuration and apply it (``start`` overrides running)."""
         with self._ctl:
             new_config = sc.merge(self.config, updates)     # raises ConfigError before anything changes
+            stopped = None
+            if self.recorder.active and new_config.mode != self.config.mode:
+                stopped = self.recorder.stop()              # a file holds one link type only
             self.config = new_config
             if start is not None:
                 self.want_running = start
             self._dirty = True
-            if not self._connected():
-                return self._result(False)
-            self._apply()
-            return self._result(True)
+            result = self._result(False)
+            if self._connected():
+                self._apply()
+                result = self._result(True)
+            if stopped is not None:
+                result["recording_stopped"] = stopped
+            return result
 
     def start(self) -> dict:
         """Start capturing (applies the configuration first if the dongle does not hold it yet)."""
@@ -305,6 +315,23 @@ class Engine:
             result["link"] = self.link.state
         return result
 
+    def record_start(self, name: str, fmt: str = FORMAT_PCAPNG) -> dict:
+        """Start a live recording of the current mode's packets into the record directory."""
+        return self.recorder.start(name, KIND_BLE if self.config.mode == sc.MODE_BLE else KIND_XN, fmt)
+
+    def record_stop(self) -> dict:
+        """Finish the live recording."""
+        return self.recorder.stop()
+
+    def save_pcap(self, name: str, since: int = 0, until: int | None = None, spec: dict | None = None,
+                  limit: int = 20000, fmt: str = FORMAT_PCAPNG) -> dict:
+        """Export frames still in the ring buffer (retroactive recording); markers become comments."""
+        flt = compile_filter(spec)
+        with self._lock:
+            frames = self.buffer.since(since)
+        frames = [f for f in frames if (until is None or f.seq <= until) and (f.kind == KIND_MARK or flt.match(f))]
+        return export_frames(self.recorder.directory, name, frames[:limit], fmt)
+
     def clear_buffer(self, devices: bool = True) -> dict:
         """Empty the ring buffer (and the device table); sequence numbers continue."""
         with self._lock:
@@ -334,7 +361,8 @@ class Engine:
         return {"fw": self.link.fw_version, "fw_ok": self.link.fw_ok, "port": self.link.port,
                 "link": self.link.state, "mode": self.config.mode, "running": self._running,
                 "want_running": self.want_running, "config": sc.effective(self.config),
-                "follow": self._follow_status(), "buffer": buffer, "counters": counters,
+                "recording": self.recorder.status(), "follow": self._follow_status(), "buffer": buffer,
+                "counters": counters,
                 "dongle": {"mode": info.get("mode"), "state": info.get("state")},
                 "last_error": self.last_error or self.link.last_error, "uptime_s": int(time.time() - self._started),
                 "now_ms": now_us // 1000, "diag": diag}

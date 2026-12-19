@@ -25,13 +25,14 @@ def dongle():
 
 
 @pytest.fixture
-def make_engine(dongle):
+def make_engine(dongle, tmp_path):
     """Factory for engines connected to ``dongle``; all engines are closed at teardown."""
     engines = []
 
     def factory(wait_connected: bool = True, **kwargs) -> Engine:
         kwargs.setdefault("retry_initial_s", 0.05)
         kwargs.setdefault("retry_max_s", 0.1)
+        kwargs.setdefault("record_dir", str(tmp_path / "rec"))
         engine = Engine(dongle.open, lambda: "FAKE0", **kwargs)
         engines.append(engine)
         engine.open()

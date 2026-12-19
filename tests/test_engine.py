@@ -94,8 +94,8 @@ def test_pending_while_disconnected_and_applied_on_connect(make_engine, dongle):
     result = engine.configure({"dwell_ms": 55}, start=True)
     assert not result["applied"] and result["pending"] and engine.start()["pending"]
     dongle.replug()
-    assert wait_until(lambda: dongle.running)
-    assert "bdwell 55" in dongle.sent and engine.status()["running"]
+    assert wait_until(lambda: engine.status()["running"])
+    assert "bdwell 55" in dongle.sent and dongle.running
 
 
 def test_frames_flow_into_buffer_devices_and_counters(engine, dongle):
@@ -224,3 +224,26 @@ def test_disconnect_and_connect(engine, dongle):
     engine.connect()
     assert wait_until(lambda: engine.status()["link"] == "connected")
     assert wait_until(lambda: "bdwell 9" in dongle.sent)
+
+
+def test_recording_through_the_engine_and_auto_stop_on_mode_change(engine, dongle):
+    engine.start()
+    engine.record_start("bench")
+    dongle.emit_ble(1000, 37, -50, 1, 0, ADV_IND_TEST)
+    assert wait_until(lambda: engine.last_seq() == 1)
+    assert engine.status()["recording"]["frames"] == 1
+    result = engine.configure({"mode": "xn297l"})
+    assert result["recording_stopped"]["frames"] == 1 and engine.status()["recording"] is None
+    assert engine.recorder.list()[0]["file"] == result["recording_stopped"]["file"]
+
+
+def test_save_pcap_exports_ring_buffer(engine, dongle):
+    engine.start()
+    dongle.emit_ble(1000, 37, -50, 1, 0, ADV_IND_TEST)
+    assert wait_until(lambda: engine.last_seq() == 1)
+    engine.mark("hello")
+    dongle.emit_ble(2000, 38, -50, 1, 0, ADV_IND_TEST)
+    assert wait_until(lambda: engine.last_seq() == 3)
+    result = engine.save_pcap("back", spec={"channel": 38})
+    assert result["frames"] == 1 and result["marks"][0]["label"] == "hello"
+    assert engine.save_pcap("upto", until=1)["frames"] == 1
