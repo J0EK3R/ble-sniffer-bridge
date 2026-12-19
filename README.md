@@ -45,8 +45,16 @@ pcapng recording) and to **Home Assistant's Mosquitto through MQTT**.
 
 ## Documentation
 
-[install](docs/install.md) | [configuration](docs/config.md) | [MCP tools](docs/mcp-tools.md) |
-[MQTT](docs/mqtt.md) | [Claude Code and test recipes](docs/claude-code.md) | [architecture](docs/architecture.md) |
-[origin of copied code](docs/origin.md)
+| Topic | Document |
+|---|---|
+| Setup on the Windows test PC, autostart, update | [install](docs/install.md) |
+| All settings, flags, environment variables | [configuration](docs/config.md) |
+| MCP tools with examples, filters, limits | [MCP tools](docs/mcp-tools.md) |
+| MQTT topics, payloads, Home Assistant | [MQTT](docs/mqtt.md) |
+| Frames, timestamps, decoded fields | [data model](docs/data-model.md) |
+| pcap / pcapng files and Wireshark | [recording](docs/recording.md) |
+| Claude Code registration, test recipes | [Claude Code and test recipes](docs/claude-code.md) |
+| Problems and their causes | [troubleshooting](docs/troubleshooting.md) |
+| Internals | [architecture](docs/architecture.md), [development](docs/development.md), [origin of copied code](docs/origin.md) |
 
 MIT licence.
