@@ -82,7 +82,7 @@ Commands used: `stop`, `info`, `start`, `mode ble|xn297l`, BLE: `bch`, `bdwell`,
 XN297L: `sync`, `len`, `ch`, `dwell`, `rate`. Dongle to host: `B ...` (BLE packet), `P ...` (XN297L / raw packet),
 `I conn new|upd|lost ...`, `I drop n=...`, `I version=...` (answer of `info`). Unknown lines are counted
 (`counters.unknown_lines`) and the last 20 are shown in `status.diag`. The line formats are documented in the
-sniffer tool of `bluetooth-protocols` (`Tools/xn297l-sniffer/README.md`, section 2.4) and parsed in `protocol.py`.
+sniffer tool ([ble-sniffer-firmware](https://github.com/J0EK3R/ble-sniffer-firmware#24-serial-protocol), section 2.4) and parsed in `protocol.py`.
 
 The supervisor connects like this: select the port, open it, start the reader, `stop`, `info` (firmware version),
 state `connected`, engine hook (`stop`, mode and options, `start`). On a read or write error the reader dies, the state

@@ -6,6 +6,7 @@ copies, not imports, so the bridge has no dependency on that repository. Each fi
 with an `Origin:` header naming the source file and commit.
 
 Source commit: `f332fc5` of `bluetooth-protocols`.
+That folder has since moved to [ble-sniffer-firmware](https://github.com/J0EK3R/ble-sniffer-firmware).
 
 | Module | Source file | Change |
 |---|---|---|

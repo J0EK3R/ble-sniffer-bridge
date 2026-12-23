@@ -26,7 +26,7 @@ pcapng recording) and to **Home Assistant's Mosquitto through MQTT**.
 ## Quick start
 
 1. Flash the dongle with the prebuilt sniffer firmware 2.1.0
-   ([bluetooth-protocols / Tools/xn297l-sniffer](https://github.com/J0EK3R/bluetooth-protocols/tree/main/Tools/xn297l-sniffer),
+   ([ble-sniffer-firmware](https://github.com/J0EK3R/ble-sniffer-firmware),
    `firmware/prebuilt`).
 2. Install and run:
 

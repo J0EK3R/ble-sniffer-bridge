@@ -73,7 +73,7 @@ Encrypted payloads stay encrypted. The time shown by Wireshark is the host UTC t
 
 1. Copy `xn297l.lua` into Wireshark's personal Lua plugin folder (Help, About Wireshark, Folders, *Personal Lua
    Plugins*). The file is part of
-   [bluetooth-protocols / Tools/xn297l-sniffer/wireshark](https://github.com/J0EK3R/bluetooth-protocols/tree/main/Tools/xn297l-sniffer/wireshark).
+   [ble-sniffer-firmware](https://github.com/J0EK3R/ble-sniffer-firmware/tree/main/wireshark).
 2. Restart Wireshark and open the file. The dissector registers for `DLT_USER0`; if Wireshark has an entry for
    `DLT_USER0` under Edit, Preferences, Protocols, DLT_USER, remove it.
 3. The dissector shows the pseudo header (channel, frequency, RSSI), removes the scrambler, finds the payload length

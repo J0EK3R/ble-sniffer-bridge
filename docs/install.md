@@ -68,7 +68,7 @@ equivalent form is `venv\Scripts\python.exe -m ble_sniffer_bridge`.
 ## 4. Flash the dongle
 
 The firmware is not part of this repository: it lives in
-[bluetooth-protocols / Tools/xn297l-sniffer](https://github.com/J0EK3R/bluetooth-protocols/tree/main/Tools/xn297l-sniffer)
+[ble-sniffer-firmware](https://github.com/J0EK3R/ble-sniffer-firmware)
 (`firmware/prebuilt/xn297l_sniffer_nrf52840_mdk_usb_dongle.uf2`, version 2.1.0). It is used unchanged.
 
 1. Plug the dongle into the USB port.
